@@ -1,0 +1,436 @@
+import { useState, useRef, useEffect } from "react";
+import { Send, Store, Sparkles, Loader2, Check } from "lucide-react";
+
+const INDUSTRIES = [
+  { id: "cafe", label: "Café / Restaurant", example: "Kaffee Pospischil", hours: "Mo–Sa 7–18 Uhr, sonntags geschlossen", extra: "Wir bieten Tische zum Verweilen, Speisen zum Mitnehmen und eine Stempelkarte (10 Stempel = ein Kaffee gratis)." },
+  { id: "salon", label: "Friseur & Kosmetik", example: "Lux Hair Studio", hours: "Di–Sa 9–19 Uhr, Sonn- und Montag geschlossen", extra: "Bei der Terminbuchung ist eine Anzahlung von 20% fällig. Stornierungen brauchen 24h Vorlauf, sonst verfällt die Anzahlung." },
+  { id: "retail", label: "Geschäft / Einzelhandel", example: "Nordstadt Mode", hours: "Mo–So 10–21 Uhr", extra: "Wir bieten kostenlose Rückgabe innerhalb von 30 Tagen mit Beleg. Wir passen uns Preisen lokaler Mitbewerber an." },
+  { id: "clinic", label: "Praxis / Gesundheit", example: "Riverbend Physio", hours: "Mo–Fr 8–17 Uhr, am Wochenende geschlossen", extra: "Erstgespräche dauern 45 Minuten. Wir akzeptieren die meisten gängigen Krankenversicherungen." },
+  { id: "agency", label: "Dienstleistungsagentur", example: "Forge Digital", hours: "Mo–Fr 9–18 Uhr", extra: "Wir bieten neuen Kunden ein kostenloses 30-minütiges Erstgespräch an, bevor es ein Angebot gibt." },
+];
+
+const TONES = [
+  { id: "warm", label: "Herzlich & freundlich", desc: "locker, per Du, ein bisschen verspielt" },
+  { id: "professional", label: "Geschliffen & professionell", desc: "knapp, formell, kein Slang" },
+  { id: "concise", label: "Schnell & auf den Punkt", desc: "kurze Antworten, kein Smalltalk" },
+];
+
+function buildSystemPrompt(businessName, industry, tone) {
+  const ind = INDUSTRIES.find((i) => i.id === industry);
+  const t = TONES.find((x) => x.id === tone);
+  return `Du bist der Kundenservice-Assistent für ${businessName || ind.example}, ${ind.label.toLowerCase()}.
+
+ÖFFNUNGSZEITEN: ${ind.hours}
+RICHTLINIEN: ${ind.extra}
+
+TONFALL: Antworte in einem ${t.label.toLowerCase()}en Stil — ${t.desc}.
+
+Regeln:
+- Antworte nur mit den oben angegebenen Geschäftsinformationen plus gesundem Menschenverstand.
+- Wenn du etwas Bestimmtes nicht weißt (genaue Preise, Namen von Mitarbeitern, Verfügbarkeit in Echtzeit), sag das ehrlich und schlag vor, anzurufen oder persönlich vorbeizukommen.
+- Halte Antworten kurz — maximal 2–4 Sätze, das ist ein Chat-Widget und kein Aufsatz.
+- Erfinde niemals Richtlinien, Preise oder Fakten, die dir nicht gegeben wurden.`;
+}
+
+const STARTER_QUESTIONS = [
+  "Wie sind eure Öffnungszeiten?",
+  "Kann ich auch ohne Termin vorbeikommen?",
+  "Wie ist eure Stornobedingung?",
+  "Kann ich eine Rückerstattung bekommen?",
+];
+
+export default function App() {
+  const [businessName, setBusinessName] = useState("");
+  const [industry, setIndustry] = useState("cafe");
+  const [tone, setTone] = useState("warm");
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const scrollRef = useRef(null);
+
+  const currentIndustry = INDUSTRIES.find((i) => i.id === industry);
+  const displayName = businessName.trim() || currentIndustry.example;
+  const systemPrompt = buildSystemPrompt(businessName, industry, tone);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, loading]);
+
+  // Reset conversation when identity changes meaningfully
+  useEffect(() => {
+    setMessages([]);
+  }, [industry]);
+
+  async function sendMessage(text) {
+    const userText = text ?? input;
+    if (!userText.trim() || loading) return;
+    const newMessages = [...messages, { role: "user", content: userText }];
+    setMessages(newMessages);
+    setInput("");
+    setLoading(true);
+
+    // Showcase mode: no live API connected. Simulates a short thinking delay
+    // so the UI/UX still feels real, then shows a static placeholder reply.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "assistant",
+        content:
+          "Das ist eine Showcase-Demo der Oberfläche — hier ist noch keine echte KI angebunden. In der Live-Version würde der Assistent hier mit den echten Geschäftsinformationen antworten.",
+      },
+    ]);
+    setLoading(false);
+  }
+
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        background: "#1C1B1A",
+        fontFamily: "'Inter', -apple-system, sans-serif",
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+        * { box-sizing: border-box; }
+        .scrollbar-thin::-webkit-scrollbar { width: 6px; }
+        .scrollbar-thin::-webkit-scrollbar-thumb { background: #44413d; border-radius: 3px; }
+        .pulse-dot { animation: pulse 1.4s ease-in-out infinite; }
+        .pulse-dot:nth-child(2) { animation-delay: 0.2s; }
+        .pulse-dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes pulse { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); } 40% { opacity: 1; transform: scale(1); } }
+        .opt-btn:focus-visible, .send-btn:focus-visible, .input-field:focus-visible, .toggle-btn:focus-visible {
+          outline: 2px solid #C0542F; outline-offset: 2px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .pulse-dot { animation: none; }
+        }
+      `}</style>
+
+      {/* Header */}
+      <div style={{ padding: "28px 32px 20px", borderBottom: "1px solid #2E2C29" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Sparkles size={18} color="#C0542F" />
+          <span style={{ color: "#8A8682", fontSize: 13, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+            Live-Demo
+          </span>
+        </div>
+        <h1
+          style={{
+            fontFamily: "'Fraunces', serif",
+            color: "#FAF6EF",
+            fontSize: "clamp(22px, 3vw, 32px)",
+            fontWeight: 500,
+            margin: "6px 0 0",
+            letterSpacing: "-0.01em",
+          }}
+        >
+          Schau zu, wie dein Chatbot lebendig wird
+        </h1>
+        <p style={{ color: "#9C9892", fontSize: 14.5, margin: "6px 0 0", maxWidth: 560 }}>
+          Richte unten ein Unternehmen ein, und der Assistent rechts stellt sich sofort darauf ein — derselbe Motor, den du auch auf deiner eigenen Website hättest.
+        </p>
+      </div>
+
+      <div
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: window.innerWidth < 900 ? "column" : "row",
+        }}
+      >
+        {/* Config panel */}
+        <div
+          style={{
+            width: configOpen ? (window.innerWidth < 900 ? "100%" : 380) : "auto",
+            borderRight: configOpen && window.innerWidth >= 900 ? "1px solid #2E2C29" : "none",
+            borderBottom: configOpen && window.innerWidth < 900 ? "1px solid #2E2C29" : "none",
+            padding: configOpen ? "24px 28px" : "24px 24px 0",
+            display: "flex",
+            flexDirection: "column",
+            gap: 22,
+          }}
+        >
+          <button
+            className="toggle-btn"
+            onClick={() => setConfigOpen((v) => !v)}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              background: "none",
+              border: "1px solid #3A3733",
+              borderRadius: 8,
+              padding: "8px 12px",
+              color: "#C7C3BC",
+              fontSize: 13,
+              cursor: "pointer",
+              alignSelf: "flex-start",
+            }}
+          >
+            <Store size={14} /> {configOpen ? "Einrichtung ausblenden" : "Einrichtung anzeigen"}
+          </button>
+
+          {configOpen && (
+            <>
+              <div>
+                <label style={labelStyle}>Name des Unternehmens</label>
+                <input
+                  className="input-field"
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                  placeholder={currentIndustry.example}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={labelStyle}>Branche</label>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {INDUSTRIES.map((ind) => (
+                    <button
+                      key={ind.id}
+                      className="opt-btn"
+                      onClick={() => setIndustry(ind.id)}
+                      style={{
+                        ...optionButtonStyle,
+                        background: industry === ind.id ? "#2A2826" : "transparent",
+                        borderColor: industry === ind.id ? "#C0542F" : "#33312D",
+                      }}
+                    >
+                      <span style={{ color: industry === ind.id ? "#FAF6EF" : "#B5B1AA", fontSize: 14 }}>
+                        {ind.label}
+                      </span>
+                      {industry === ind.id && <Check size={14} color="#C0542F" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>Tonfall</label>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {TONES.map((t) => (
+                    <button
+                      key={t.id}
+                      className="opt-btn"
+                      onClick={() => setTone(t.id)}
+                      style={{
+                        ...optionButtonStyle,
+                        background: tone === t.id ? "#2A2826" : "transparent",
+                        borderColor: tone === t.id ? "#C0542F" : "#33312D",
+                        flexDirection: "column",
+                        alignItems: "flex-start",
+                        gap: 2,
+                      }}
+                    >
+                      <span style={{ color: tone === t.id ? "#FAF6EF" : "#B5B1AA", fontSize: 14 }}>{t.label}</span>
+                      <span style={{ color: "#75716B", fontSize: 12 }}>{t.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>Was der Assistent wirklich erfährt</label>
+                <pre
+                  style={{
+                    background: "#15140F",
+                    border: "1px solid #2E2C29",
+                    borderRadius: 8,
+                    padding: "12px 14px",
+                    color: "#8A9A82",
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontSize: 11.5,
+                    lineHeight: 1.6,
+                    whiteSpace: "pre-wrap",
+                    margin: 0,
+                    maxHeight: 180,
+                    overflowY: "auto",
+                  }}
+                  className="scrollbar-thin"
+                >
+                  {systemPrompt}
+                </pre>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Chat panel */}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", background: "#FAF6EF" }}>
+          <div style={{ padding: "18px 24px", borderBottom: "1px solid #E8E2D5", display: "flex", alignItems: "center", gap: 10 }}>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 8,
+                background: "#1C1B1A",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Store size={16} color="#FAF6EF" />
+            </div>
+            <div>
+              <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 16, color: "#1C1B1A" }}>
+                {displayName}
+              </div>
+              <div style={{ fontSize: 12, color: "#8A9A82", display: "flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#8A9A82", display: "inline-block" }} />
+                Gerade online
+              </div>
+            </div>
+          </div>
+
+          <div ref={scrollRef} className="scrollbar-thin" style={{ flex: 1, overflowY: "auto", padding: "20px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+            {messages.length === 0 && (
+              <div style={{ margin: "auto 0", textAlign: "center", color: "#A39E93" }}>
+                <p style={{ fontSize: 13.5, marginBottom: 14 }}>Frag doch mal etwas, das auch ein echter Kunde fragen würde:</p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+                  {STARTER_QUESTIONS.map((q) => (
+                    <button
+                      key={q}
+                      className="opt-btn"
+                      onClick={() => sendMessage(q)}
+                      style={{
+                        border: "1px solid #DCD5C4",
+                        background: "#FFFFFF",
+                        borderRadius: 20,
+                        padding: "7px 14px",
+                        fontSize: 13,
+                        color: "#4A4742",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {messages.map((m, i) => (
+              <div
+                key={i}
+                style={{
+                  alignSelf: m.role === "user" ? "flex-end" : "flex-start",
+                  maxWidth: "78%",
+                  background: m.role === "user" ? "#1C1B1A" : "#FFFFFF",
+                  color: m.role === "user" ? "#FAF6EF" : "#28261F",
+                  padding: "10px 14px",
+                  borderRadius: m.role === "user" ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
+                  fontSize: 14.5,
+                  lineHeight: 1.5,
+                  border: m.role === "user" ? "none" : "1px solid #ECE6D9",
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {m.content}
+              </div>
+            ))}
+
+            {loading && (
+              <div
+                style={{
+                  alignSelf: "flex-start",
+                  background: "#FFFFFF",
+                  border: "1px solid #ECE6D9",
+                  padding: "12px 16px",
+                  borderRadius: "14px 14px 14px 4px",
+                  display: "flex",
+                  gap: 4,
+                }}
+              >
+                <span className="pulse-dot" style={{ width: 6, height: 6, borderRadius: "50%", background: "#A39E93" }} />
+                <span className="pulse-dot" style={{ width: 6, height: 6, borderRadius: "50%", background: "#A39E93" }} />
+                <span className="pulse-dot" style={{ width: 6, height: 6, borderRadius: "50%", background: "#A39E93" }} />
+              </div>
+            )}
+          </div>
+
+          <div style={{ padding: "16px 24px 22px", borderTop: "1px solid #E8E2D5", display: "flex", gap: 10 }}>
+            <input
+              className="input-field"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+              placeholder={`Frag ${displayName} etwas…`}
+              style={{
+                flex: 1,
+                background: "#FFFFFF",
+                border: "1px solid #DCD5C4",
+                borderRadius: 10,
+                padding: "11px 14px",
+                fontSize: 14.5,
+                color: "#28261F",
+                outline: "none",
+              }}
+            />
+            <button
+              className="send-btn"
+              onClick={() => sendMessage()}
+              disabled={loading || !input.trim()}
+              style={{
+                background: "#C0542F",
+                border: "none",
+                borderRadius: 10,
+                width: 44,
+                height: 44,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: loading || !input.trim() ? "default" : "pointer",
+                opacity: loading || !input.trim() ? 0.5 : 1,
+                flexShrink: 0,
+              }}
+            >
+              {loading ? <Loader2 size={18} color="#FAF6EF" className="pulse-dot" /> : <Send size={17} color="#FAF6EF" />}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const labelStyle = {
+  display: "block",
+  color: "#75716B",
+  fontSize: 12,
+  letterSpacing: "0.04em",
+  textTransform: "uppercase",
+  marginBottom: 8,
+};
+
+const inputStyle = {
+  width: "100%",
+  background: "#15140F",
+  border: "1px solid #33312D",
+  borderRadius: 8,
+  padding: "10px 12px",
+  color: "#FAF6EF",
+  fontSize: 14,
+  outline: "none",
+};
+
+const optionButtonStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  width: "100%",
+  textAlign: "left",
+  border: "1px solid #33312D",
+  borderRadius: 8,
+  padding: "10px 12px",
+  cursor: "pointer",
+  transition: "background 0.15s, border-color 0.15s",
+};
